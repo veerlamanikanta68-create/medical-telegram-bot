@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Telegram Gemini Bot</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="shell">
+    <section class="panel">
+      <div class="topline">
+        <div>
+          <p class="eyebrow">Control Panel</p>
+          <h1>Telegram Gemini Bot</h1>
+        </div>
+        <span id="statusBadge" class="badge">Checking</span>
+      </div>
+
+      <div class="controls">
+        <button id="startBtn" class="primary" type="button">Start Bot</button>
+        <button id="stopBtn" class="secondary" type="button">Stop Bot</button>
+      </div>
+
+      <dl class="stats">
+        <div>
+          <dt>Model</dt>
+          <dd id="model">-</dd>
+        </div>
+        <div>
+          <dt>Uptime</dt>
+          <dd id="uptime">-</dd>
+        </div>
+        <div>
+          <dt>Configured</dt>
+          <dd id="configured">-</dd>
+        </div>
+      </dl>
+
+      <div class="test">
+        <label for="prompt">Test Gemini</label>
+        <textarea id="prompt" rows="4">Explain how AI works in a few words</textarea>
+        <button id="testBtn" class="secondary" type="button">Send Test</button>
+        <pre id="testResult"></pre>
+      </div>
+
+      <div class="activity">
+        <p class="label">Last Telegram message</p>
+        <p id="lastMessage" class="muted">No messages yet.</p>
+        <p class="label">Error</p>
+        <p id="errorText" class="muted">None.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const startBtn = document.querySelector("#startBtn");
+    const stopBtn = document.querySelector("#stopBtn");
+    const testBtn = document.querySelector("#testBtn");
+    const statusBadge = document.querySelector("#statusBadge");
+    const model = document.querySelector("#model");
+    const uptime = document.querySelector("#uptime");
+    const configured = document.querySelector("#configured");
+    const lastMessage = document.querySelector("#lastMessage");
+    const errorText = document.querySelector("#errorText");
+    const testResult = document.querySelector("#testResult");
+    const promptInput = document.querySelector("#prompt");
+
+    function formatUptime(seconds) {
+      if (seconds === null || seconds === undefined) return "-";
+      const mins = Math.floor(seconds / 60);
+      const secs = seconds % 60;
+      return `${mins}m ${secs}s`;
+    }
+
+    function render(state) {
+      statusBadge.textContent = state.running ? "Running" : "Stopped";
+      statusBadge.className = `badge ${state.running ? "running" : "stopped"}`;
+      model.textContent = state.model || "-";
+      uptime.textContent = formatUptime(state.uptime);
+      configured.textContent = state.configured ? "Yes" : "No";
+      lastMessage.textContent = state.last_message || "No messages yet.";
+      errorText.textContent = state.last_error || "None.";
+      startBtn.disabled = state.running;
+      stopBtn.disabled = !state.running;
+    }
+
+    async function refresh() {
+      const response = await fetch("/api/status");
+      render(await response.json());
+    }
+
+    async function post(path, body) {
+      const options = { method: "POST" };
+      if (body) {
+        options.headers = { "Content-Type": "application/json" };
+        options.body = JSON.stringify(body);
+      }
+      const response = await fetch(path, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Request failed");
+      return data;
+    }
+
+    startBtn.addEventListener("click", async () => {
+      try {
+        const data = await post("/api/start");
+        render(data.state);
+      } catch (error) {
+        errorText.textContent = error.message;
+      }
+    });
+
+    stopBtn.addEventListener("click", async () => {
+      const data = await post("/api/stop");
+      render(data.state);
+    });
+
+    testBtn.addEventListener("click", async () => {
+      testBtn.disabled = true;
+      testResult.textContent = "Waiting...";
+      try {
+        const data = await post("/api/test", { prompt: promptInput.value });
+        testResult.textContent = data.text;
+      } catch (error) {
+        testResult.textContent = error.message;
+      } finally {
+        testBtn.disabled = false;
+      }
+    });
+
+    refresh();
+    setInterval(refresh, 3000);
+  </script>
+</body>
+</html>
